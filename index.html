@@ -7,27 +7,29 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <main class="frame">
-    <div class="gutter left" id="gutterLeft" aria-hidden="true"></div>
+  <div class="app">
+    <main class="frame">
+      <div class="gutter left" id="gutterLeft" aria-hidden="true"></div>
 
-    <canvas id="glowCanvas"></canvas>
-    <canvas id="sharpCanvas"></canvas>
-    <div class="scanlines" aria-hidden="true"></div>
+      <canvas id="glowCanvas"></canvas>
+      <canvas id="sharpCanvas"></canvas>
+      <div class="scanlines" aria-hidden="true"></div>
 
-    <div class="gutter right" id="gutterRight" aria-hidden="true"></div>
+      <div class="gutter right" id="gutterRight" aria-hidden="true"></div>
+    </main>
 
-    <div class="controls">
+    <section class="controls" aria-label="Portrait controls">
       <label for="zoom">Zoom:</label>
-      <input id="zoom" type="range" min="60" max="170" value="120" />
+      <input id="zoom" type="range" min="40" max="140" value="85" />
 
       <label for="density">Density:</label>
-      <input id="density" type="range" min="8" max="24" value="12" />
+      <input id="density" type="range" min="6" max="24" value="10" />
 
       <button id="changePhotoBtn" type="button">Change Photo</button>
       <button id="savePngBtn" type="button">Save PNG</button>
       <input id="uploadInput" type="file" accept="image/*" hidden />
-    </div>
-  </main>
+    </section>
+  </div>
 
   <script>
     const DEFAULT_IMAGE = "sophiya.jpg";
@@ -55,7 +57,6 @@
     const offCtx = offscreen.getContext("2d", { willReadFrequently: true });
 
     let currentImg = null;
-    let activeSrc = DEFAULT_IMAGE;
 
     function buildGutters() {
       const left = document.getElementById("gutterLeft");
@@ -118,10 +119,9 @@
       const step = Number(densityInput.value);
       const zoom = Number(zoomInput.value) / 100;
 
-      // Mobile hides side gutters, so reserve much less horizontal margin on narrow screens.
-      const gutterReserve = W < 640 ? 24 : 260;
-      const safeW = Math.max(80, (W - gutterReserve) * zoom);
-      const safeH = Math.max(80, (H - 64) * zoom);
+      const gutterReserve = W < 640 ? 16 : 260;
+      const safeW = Math.max(80, (W - gutterReserve) * (zoom * 0.8));
+      const safeH = Math.max(80, (H - 48) * (zoom * 0.8));
 
       const scale = Math.min(
         safeW / currentImg.naturalWidth,
@@ -193,7 +193,6 @@
     }
 
     function loadImageSource(src, revokeUrl = null) {
-      activeSrc = src;
       const img = new Image();
       img.onload = () => {
         currentImg = img;
@@ -219,7 +218,6 @@
     });
 
     savePngBtn.addEventListener("click", () => {
-      const frame = document.querySelector(".frame");
       const out = document.createElement("canvas");
       out.width = sharpCanvas.width;
       out.height = sharpCanvas.height;
