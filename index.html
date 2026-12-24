@@ -7,91 +7,98 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="frame">
-    <div class="gutter left" id="leftGutter"></div>
-    <div class="gutter right" id="rightGutter"></div>
+  <main class="frame">
+    <div class="gutter left" id="gutterLeft" aria-hidden="true"></div>
 
-    <div class="stage">
-      <canvas id="glowCanvas"></canvas>
-      <canvas id="sharpCanvas"></canvas>
-      <div class="overlay"></div>
+    <canvas id="glowCanvas"></canvas>
+    <canvas id="sharpCanvas"></canvas>
+    <div class="scanlines" aria-hidden="true"></div>
+
+    <div class="gutter right" id="gutterRight" aria-hidden="true"></div>
+
+    <div class="controls">
+      <label for="zoom">Zoom:</label>
+      <input id="zoom" type="range" min="60" max="170" value="120" />
+
+      <label for="density">Density:</label>
+      <input id="density" type="range" min="8" max="24" value="12" />
+
+      <button id="changePhotoBtn" type="button">Change Photo</button>
+      <button id="savePngBtn" type="button">Save PNG</button>
+      <input id="uploadInput" type="file" accept="image/*" hidden />
     </div>
-  </div>
-
-  <div class="controls">
-    <label>
-      Zoom:
-      <input id="zoom" type="range" min="40" max="100" value="75" />
-    </label>
-    <label>
-      Density:
-      <input id="density" type="range" min="4" max="12" value="7" />
-    </label>
-    <label>
-      <input id="upload" type="file" accept="image/*" hidden />
-      <span style="border: 1px solid rgba(135,215,235,0.35); padding: 4px 10px; border-radius: 4px; background: rgba(58,125,175,0.15)">Change Photo</span>
-    </label>
-    <button id="download" type="button">Save PNG</button>
-  </div>
+  </main>
 
   <script>
+    const DEFAULT_IMAGE = "sophiya.jpg";
+    const CODE_GLYPHS = "01{}[]()<>=+-*/:;_def_mesh_rgb_tint_glow";
     const GUTTER_LINES = [
       "def render_face():",
-      "  mesh = face_mesh()",
-      "  for p in mesh.contour:",
-      "    tint = sample_rgb(p)",
-      "    emit(glyph, tint)",
-      "  while (active):",
-      "    frame = next()",
-      "    shader(frame)"
+      "mesh = face_mesh()",
+      "for p in mesh.contour:",
+      "tint = sample_rgb(p)",
+      "emit(glyph, tint)",
+      "while (active):",
+      "frame = next()",
+      "shader(frame)"
     ];
 
-    const CODE_TOKENS = [
-      "def render_face()", "mesh=landmarks(frame)", "for eye in eyes:",
-      "tint=sample_rgb(eye)", "lips=blend(235,130,125)", "return_glow(mesh)",
-      "while(true)", "render()", "rgb(r,g,b)", "contour()", "<div class='face'>",
-      "document.getElementById()", "math.sin(t)", "import cv2 as face",
-      "const ctx=canvas.getContext()", "for(let p of mesh)", "style='glow'"
-    ];
-
-    const leftGutter = document.getElementById("leftGutter");
-    const rightGutter = document.getElementById("rightGutter");
     const glowCanvas = document.getElementById("glowCanvas");
     const sharpCanvas = document.getElementById("sharpCanvas");
     const zoomInput = document.getElementById("zoom");
     const densityInput = document.getElementById("density");
-    const uploadInput = document.getElementById("upload");
-    const downloadBtn = document.getElementById("download");
+    const changePhotoBtn = document.getElementById("changePhotoBtn");
+    const savePngBtn = document.getElementById("savePngBtn");
+    const uploadInput = document.getElementById("uploadInput");
 
     const offscreen = document.createElement("canvas");
     const offCtx = offscreen.getContext("2d", { willReadFrequently: true });
 
     let currentImg = null;
+    let activeSrc = DEFAULT_IMAGE;
 
     function buildGutters() {
-      const lines = 80;
-      let leftHtml = "";
-      let rightHtml = "";
-      for (let i = 1; i <= lines; i++) {
-        const ln = String(i).padStart(3, "0");
-        const code = GUTTER_LINES[(i - 1) % GUTTER_LINES.length];
-        leftHtml += `<span class="ln">${ln}</span>${code}\n`;
-        rightHtml += `${code.slice(0, 10)}<span class="ln" style="margin:0 0 0 6px">${ln}</span>\n`;
+      const left = document.getElementById("gutterLeft");
+      const right = document.getElementById("gutterRight");
+      if (!left || !right) return;
+
+      const count = 64;
+      const leftLines = [];
+      const rightLines = [];
+
+      for (let i = 0; i < count; i++) {
+        const num = String(i + 1).padStart(3, "0");
+        const base = GUTTER_LINES[i % GUTTER_LINES.length];
+        leftLines.push(`${num} ${base}`);
+        rightLines.push(`${base.slice(0, 10)} ${num}`);
       }
-      leftGutter.innerHTML = leftHtml;
-      rightGutter.innerHTML = rightHtml;
+
+      left.textContent = leftLines.join("\n");
+      right.textContent = rightLines.join("\n");
     }
 
-    function drawFallbackNotice() {
-      const W = sharpCanvas.width;
-      const H = sharpCanvas.height;
+    function drawFallbackNotice(message) {
+      const frame = document.querySelector(".frame");
+      const W = frame.clientWidth || 400;
+      const H = frame.clientHeight || 500;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      for (const c of [glowCanvas, sharpCanvas]) {
+        c.width = Math.round(W * dpr);
+        c.height = Math.round(H * dpr);
+        const ctx = c.getContext("2d");
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, W, H);
+      }
+
       const ctx = sharpCanvas.getContext("2d");
-      ctx.fillStyle = "#05080e";
-      ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = "#87d7eb";
-      ctx.font = "13px monospace";
+      ctx.save();
+      ctx.fillStyle = "rgba(210, 235, 245, 0.88)";
+      ctx.font = '600 14px "Consolas", "JetBrains Mono", monospace';
       ctx.textAlign = "center";
-      ctx.fillText("Click 'Change Photo' to select your portrait", W / 2, H / 2);
+      ctx.textBaseline = "middle";
+      ctx.fillText(message, W / 2, H / 2);
+      ctx.restore();
     }
 
     function renderCodePortrait() {
@@ -100,8 +107,9 @@
       const frame = document.querySelector(".frame");
       const W = frame.clientWidth;
       const H = frame.clientHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (!W || !H) return;
 
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       for (const c of [glowCanvas, sharpCanvas]) {
         c.width = Math.round(W * dpr);
         c.height = Math.round(H * dpr);
@@ -110,40 +118,49 @@
       const step = Number(densityInput.value);
       const zoom = Number(zoomInput.value) / 100;
 
-      // Ensure proper padding around the photo so it doesn't clip
-      const safeW = (W - 140) * zoom;
-      const safeH = (H - 40) * zoom;
+      // Mobile hides side gutters, so reserve much less horizontal margin on narrow screens.
+      const gutterReserve = W < 640 ? 24 : 260;
+      const safeW = Math.max(80, (W - gutterReserve) * zoom);
+      const safeH = Math.max(80, (H - 64) * zoom);
 
-      const scale = Math.min(safeW / currentImg.naturalWidth, safeH / currentImg.naturalHeight);
-      const pw = Math.round(currentImg.naturalWidth * scale);
-      const ph = Math.round(currentImg.naturalHeight * scale);
+      const scale = Math.min(
+        safeW / currentImg.naturalWidth,
+        safeH / currentImg.naturalHeight
+      );
+      const pw = Math.max(1, Math.round(currentImg.naturalWidth * scale));
+      const ph = Math.max(1, Math.round(currentImg.naturalHeight * scale));
       const px = Math.round((W - pw) / 2);
       const py = Math.round((H - ph) / 2);
 
-      // Fine grid mapping
-      const cols = Math.max(1, Math.floor(pw / (step * 0.7)));
-      const rows = Math.max(1, Math.floor(ph / step));
+      const cellW = Math.max(5, step * 0.65);
+      const cellH = Math.max(7, step * 0.95);
+      const cols = Math.max(1, Math.floor(pw / cellW));
+      const rows = Math.max(1, Math.floor(ph / cellH));
 
       offscreen.width = cols;
       offscreen.height = rows;
       offCtx.clearRect(0, 0, cols, rows);
       offCtx.drawImage(currentImg, 0, 0, cols, rows);
-      const { data } = offCtx.getImageData(0, 0, cols, rows);
+
+      let data;
+      try {
+        data = offCtx.getImageData(0, 0, cols, rows).data;
+      } catch (err) {
+        drawFallbackNotice("Unable to read image pixels.");
+        return;
+      }
 
       const drawPass = (ctx, isGlow) => {
         ctx.save();
-        ctx.scale(dpr, dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, W, H);
         ctx.font = `${isGlow ? 700 : 500} ${step}px "Consolas", "JetBrains Mono", monospace`;
         ctx.textBaseline = "top";
 
-        const cellW = pw / cols;
-        const cellH = ph / rows;
-        let tokenIndex = 0;
-        let charIndex = 0;
+        const actualCellW = pw / cols;
+        const actualCellH = ph / rows;
 
         for (let r = 0; r < rows; r++) {
-          const wave = Math.sin(r * 0.12) * 1.5;
           for (let c = 0; c < cols; c++) {
             const idx = (r * cols + c) * 4;
             const red = data[idx];
@@ -151,28 +168,21 @@
             const blue = data[idx + 2];
             const lum = (0.299 * red + 0.587 * green + 0.114 * blue) / 255;
 
-            if (lum < 0.02) continue;
+            if (lum < 0.04) continue;
 
-            const token = CODE_TOKENS[tokenIndex % CODE_TOKENS.length];
-            const ch = token[charIndex % token.length];
-            charIndex++;
-            if (charIndex >= token.length) {
-              charIndex = 0;
-              tokenIndex++;
-            }
-
-            const shapedLum = Math.pow(lum, 0.7);
-            const gain = isGlow ? 1.35 : 1.15;
+            const ch = CODE_GLYPHS[(r * 13 + c * 7) % CODE_GLYPHS.length];
+            const shapedLum = Math.pow(lum, 0.72);
+            const gain = isGlow ? 1.3 : 1.15;
             const rr = Math.min(255, Math.round((red * 0.9 + 30 * lum) * gain));
             const gg = Math.min(255, Math.round((green * 0.88 + 20 * lum) * gain));
             const bb = Math.min(255, Math.round((blue * 0.92 + 35 * lum) * gain));
 
             const alpha = isGlow
-              ? Math.min(0.5, shapedLum * 0.55)
-              : Math.min(1.0, 0.35 + shapedLum * 0.65);
+              ? Math.min(0.45, shapedLum * 0.5)
+              : Math.min(1, 0.35 + shapedLum * 0.65);
 
             ctx.fillStyle = `rgba(${rr}, ${gg}, ${bb}, ${alpha.toFixed(2)})`;
-            ctx.fillText(ch, px + c * cellW + wave, py + r * cellH);
+            ctx.fillText(ch, px + c * actualCellW, py + r * actualCellH);
           }
         }
         ctx.restore();
@@ -183,6 +193,7 @@
     }
 
     function loadImageSource(src, revokeUrl = null) {
+      activeSrc = src;
       const img = new Image();
       img.onload = () => {
         currentImg = img;
@@ -191,39 +202,45 @@
       };
       img.onerror = () => {
         if (revokeUrl) URL.revokeObjectURL(revokeUrl);
-        drawFallbackNotice();
+        if (!currentImg) {
+          drawFallbackNotice(`Click Change Photo to load ${src}`);
+        }
       };
       img.src = src;
     }
 
-    buildGutters();
-    loadImageSource("sophiya.jpg");
+    changePhotoBtn.addEventListener("click", () => uploadInput.click());
+
+    uploadInput.addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const objectUrl = URL.createObjectURL(file);
+      loadImageSource(objectUrl, objectUrl);
+    });
+
+    savePngBtn.addEventListener("click", () => {
+      const frame = document.querySelector(".frame");
+      const out = document.createElement("canvas");
+      out.width = sharpCanvas.width;
+      out.height = sharpCanvas.height;
+      const ctx = out.getContext("2d");
+      ctx.fillStyle = "#070b10";
+      ctx.fillRect(0, 0, out.width, out.height);
+      ctx.drawImage(glowCanvas, 0, 0);
+      ctx.drawImage(sharpCanvas, 0, 0);
+
+      const link = document.createElement("a");
+      link.download = "portrait-code-art.png";
+      link.href = out.toDataURL("image/png");
+      link.click();
+    });
 
     zoomInput.addEventListener("input", renderCodePortrait);
     densityInput.addEventListener("input", renderCodePortrait);
     window.addEventListener("resize", renderCodePortrait);
 
-    uploadInput.addEventListener("change", (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const url = URL.createObjectURL(file);
-      loadImageSource(url, url);
-    });
-
-    downloadBtn.addEventListener("click", () => {
-      const out = document.createElement("canvas");
-      out.width = sharpCanvas.width;
-      out.height = sharpCanvas.height;
-      const ctx = out.getContext("2d");
-      ctx.fillStyle = "#05080e";
-      ctx.fillRect(0, 0, out.width, out.height);
-      ctx.drawImage(glowCanvas, 0, 0);
-      ctx.drawImage(sharpCanvas, 0, 0);
-      const a = document.createElement("a");
-      a.download = "portrait-code-art.png";
-      a.href = out.toDataURL("image/png");
-      a.click();
-    });
+    buildGutters();
+    loadImageSource(DEFAULT_IMAGE);
   </script>
 </body>
 </html>

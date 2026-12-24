@@ -149,3 +149,19 @@ canvas {
 .controls button:hover {
   background: rgba(58, 125, 175, 0.4);
 }
+@media (max-width: 640px) {
+  .gutter {
+    display: none;
+  }
+
+  .frame {
+    width: min(96vw, 520px);
+    aspect-ratio: 4 / 5;
+  }
+
+  .controls {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px;
+  }
+}S
